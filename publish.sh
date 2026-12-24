@@ -18,7 +18,7 @@
 #   <pkg>/run.sh, env.sh          launcher and sourceable environment
 #                               (run.bat, env.bat with --windows)
 #   <pkg>/README.md               the usage guide: an unmodified copy of the
-#                                 project's USAGE.md, which is required - the
+#                                 project's README.md, which is required - the
 #                                 script stops when it is missing
 #   <pkg>/MANIFEST*, BUILD-INFO.txt
 #
@@ -287,7 +287,7 @@ else
     warn "$ROOT/resource is missing - the demo scripts in src/ will not find their media"
 fi
 
-# USAGE.md is not staged here: section 12 copies it to the package's README.md.
+# The root README.md is not staged here: section 12 copies it to the package's README.md.
 
 if [ "$WITH_TESTS" = 1 ]; then
     mkdir -p "$PKG_DIR/tests"
@@ -946,10 +946,10 @@ fi  # end of the Windows / Linux BUILD-INFO branch
 # package ships exactly what the repository holds, so the guide a reader sees is
 # the guide the developers wrote, with no publish-time rewriting and nothing
 # appended.  Requirements live in the guide itself (its section 1) and in
-# BUILD-INFO.txt.  USAGE.md is required: a package without the guide is not
+# BUILD-INFO.txt.  README.md is required: a package without the guide is not
 # published - there is no generated stand-in readme anymore.
-README_SRC="$ROOT/USAGE.md"
-[ -f "$README_SRC" ] || die "no USAGE.md in $ROOT - refusing to publish a package without its usage guide"
+README_SRC="$ROOT/README.md"
+[ -f "$README_SRC" ] || die "no README.md in $ROOT - refusing to publish a package without its usage guide"
 log "README.md: an unmodified copy of $README_SRC (its relative links stay valid: src/, resource/, tests/, tools/ all ship)"
 cp -f "$README_SRC" "$PKG_DIR/README.md"
 

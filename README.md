@@ -788,7 +788,7 @@ it.  Your game ships because the scripts pack the project's `src/` and
 ├── lib/*.so              glfw3, FFmpeg (libav*), OpenAL, FreeType, libpng,
 │                         libpython3.14 + their whole dependency closure
 ├── run.sh, env.sh        launcher and sourceable environment
-├── README.md             a verbatim copy of this guide (USAGE.md → README.md)
+├── README.md             a verbatim copy of this guide
 ├── MANIFEST-libraries.txt, BUILD-INFO.txt   provenance, glibc floor
 ```
 
@@ -801,9 +801,9 @@ are `run.bat`/`env.bat`, and the smoke test runs the packaged app under wine),
 `--name NAME`.  Default package name is `Project1-<git-describe>-linux-x86_64`
 (`...-windows-x86_64` with `--windows`); run `./publish.sh --name MyGame` to
 ship it under your own game's name.  The package's `README.md` is this file
-copied unmodified (write your end-user guide as `USAGE.md` and the package
-writes it for you); a tree without a `USAGE.md` falls back to a short generated
-readme.  Build-specific numbers — the measured glibc floor, the toolchain, what
+copied unmodified (this guide is the project's `README.md`, and the package
+writes it for you); a tree without a `README.md` is not published.
+Build-specific numbers — the measured glibc floor, the toolchain, what
 the host must provide — are in `BUILD-INFO.txt`.
 
 Deliberately **not** packed (these must come from the host, which is why the
