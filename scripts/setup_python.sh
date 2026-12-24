@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+#
+# setup_python.sh - download and build the *minimal* CPython 3.14 runtime that
+# the engine embeds to run game scripts (scripts/*.py).
+#
+# Why build from source?  This machine has Debian 13 which only ships Python
+# 3.13 development headers, and we have no root/sudo, so we install our own
+# interpreter into ./deps/python (same trick as scripts/setup_deps.sh).
+#
+# The build is deliberately small: ensurepip/pip are left out, an expensive
+# PGO profile build is skipped and unneeded standard-library extension modules
+# (SSL, sqlite3, curses, ...) are disabled with --disable-modules.
+#
+# Usage:  scripts/setup_python.sh            # build (skipped when installed)
+#         scripts/setup_python.sh --force    # rebuild from scratch
+#
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DEPS="$ROOT/deps"
+CACHE="$ROOT/.deps-cache"
+PYVER="${PYVER:-3.14.10}"
+PY_PREFIX="$DEPS/python"
+# CPython installs its executable as "python<major>.<minor>", not "python<major>.<minor>.<patch>".
+PYBIN="$PY_PREFIX/bin/python${PYVER%.*}"
+JOBS="$(nproc 2>/dev/null || echo 4)"
+# Keep peak memory low-ish: this box is already busy, and CPython's C files
+# compile fine with a small pool of parallel jobs.
+[ "$JOBS" -gt 6 ] && JOBS=6
+
+log() { echo "[setup_python] $*"; }
+
+if [ "${1:-}" = "--force" ]; then
+    rm -rf "$CACHE/Python-$PYVER" "$PY_PREFIX"
+fi
+
+if [ -x "$PYBIN" ] || [ -f "$PY_PREFIX/lib/libpython3.14.so" ]; then
+    log "CPython $PYVER already installed in $PY_PREFIX"
+    exit 0
+fi
+
+# ---------------------------------------------------------------------------
+# Fetch the source tarball (python.org FTP) unless it is cached
+# ---------------------------------------------------------------------------
+TARBALL="$CACHE/Python-$PYVER.tgz"
+mkdir -p "$CACHE"
+if [ ! -f "$TARBALL" ]; then
+    log "downloading Python-$PYVER.tgz ..."
+    wget -q -O "$TARBALL.part" "https://www.python.org/ftp/python/$PYVER/Python-$PYVER.tgz"
+    mv "$TARBALL.part" "$TARBALL"
+fi
+if [ ! -d "$CACHE/Python-$PYVER" ]; then
+    log "extracting Python-$PYVER ..."
+    tar -xzf "$TARBALL" -C "$CACHE"
+fi
+
+# ---------------------------------------------------------------------------
+# Configure + build + install into deps/python
+# ---------------------------------------------------------------------------
+cd "$CACHE/Python-$PYVER"
+
+# Standard-library pieces a game script never touches.  CPython 3.14 has no
+# single "--disable-modules" switch, so we skip the C test extension at build
+# time and prune the installed tree afterwards (see prune_runtime below).
+# That is what makes this the "minimal Python 3.14 runtime" of the design.
+PRUNE_DIRS="test idlelib tkinter unittest ensurepip venv distutils lib2to3 \
+curses sqlite3 turtledemo site-packages"
+
+prune_runtime() {
+    local stdlib="$PY_PREFIX/lib/python3.14"
+    local d
+    for d in $PRUNE_DIRS; do
+        rm -rf "$stdlib/$d"
+    done
+    # Unused C extensions and the built-in test helpers.
+    rm -f "$stdlib/lib-dynload/"{tkinter,lib2to3,_tkinter,_sqlite3,_curses,\
+_curses_panel,_crypt,ossaudiodev,spwd,syslog,_uuid,audioop,xxlimited,\
+xxlimited_35,_testcapi,_testinternalcapi,_testclinic,_testclinic_limited,\
+_testimportmultiple,_testmultiphase,_testsinglephase,_testbuffer,\
+test_pycodestyle_report,test_pycodestyle_configuration,_ctypes,\
+_ctypes_test,binascii_test,*zlib*test*,*decimal*test*}.so 2>/dev/null || true
+    # Static library (we link the shared one) and byte caches.
+    rm -f "$PY_PREFIX/lib/libpython3.14.a"
+    # The "config-3.14-<triple>" build directory holds another 70 MB copy of
+    # libpython (static) plus the packaging helpers; the engine does not need it.
+    rm -rf "$stdlib"/config-*-linux-gnu
+    find "$stdlib" -name '__pycache__' -type d -prune -exec rm -rf {} + 2>/dev/null || true
+    find "$stdlib" -name '*.pyc' -delete 2>/dev/null || true
+    # Strip the interpreter, the shared library and the remaining extensions.
+    strip -o /dev/null -g "$PY_PREFIX/bin/python3.14" 2>/dev/null || true
+    strip -o /dev/null -g "$PY_PREFIX/lib/libpython3.14.so.1.0" 2>/dev/null || true
+    find "$stdlib/lib-dynload" -name '*.so' -exec strip -o /dev/null -g {} \+ 2>/dev/null || true
+}
+
+if [ ! -f Makefile ]; then
+    log "configuring (prefix=$PY_PREFIX) ..."
+    ./configure \
+        --prefix="$PY_PREFIX" \
+        --enable-shared \
+        --without-ensurepip \
+        --with-system-expat \
+        --disable-test-modules \
+        >"$CACHE/python-configure.log" 2>&1
+fi
+
+log "building with $JOBS jobs (log: $CACHE/python-build.log) ..."
+make -j"$JOBS" >"$CACHE/python-build.log" 2>&1
+log "installing into $PY_PREFIX ..."
+make install >"$CACHE/python-install.log" 2>&1
+log "pruning the runtime to the minimal set ..."
+prune_runtime
+du -sh "$PY_PREFIX" | sed 's/^/[setup_python] installed size: /'
+
+# Record the exact interpreter + ABI we embed so CMake can pick it up.
+cat > "$DEPS/python-info.sh" <<EOF
+# Generated by scripts/setup_python.sh - do not edit.
+export PYVER="$PYVER"
+export PY_PREFIX="$PY_PREFIX"
+export PY_INCLUDE_DIR="\$PY_PREFIX/include/python\${PYVER%.*}"
+export PY_LIB_DIR="\$PY_PREFIX/lib"
+export PY_LIBRARY="python\${PYVER%.*}"
+EOF
+
+log "sanity check:"
+LD_LIBRARY_PATH="$PY_PREFIX/lib" "$PYBIN" -c \
+    'import sys, os, math, csv; print("embedded-ready", sys.version)'
+log "done."

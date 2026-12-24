@@ -1,0 +1,28 @@
+# Build outputs
+build/
+build-*/
+*.o
+*.obj
+*.exe
+
+# Generated SPIR-V modules (compiled from shaders/*.glsl by CMake)
+shaders/*.spv
+
+# Local toolchain / third-party prefix created by scripts/setup_deps.sh
+deps/
+.deps-cache/
+.venv/
+*.deb
+
+# Original source archive (not part of the source tree)
+project1.zip
+
+# Publish output: the staged package and the deployable zip (see publish.sh)
+dist/
+
+# Python bytecode
+__pycache__/
+*.pyc
+
+# Scratch notes and probes from tool runs
+.cache/
