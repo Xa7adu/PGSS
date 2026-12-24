@@ -1,6 +1,6 @@
 # Using the PGSS Engine
 
-**PGSS** — *Python Game Sprite System* — is a small 2D/3D game engine for Linux
+**PGSS** — *Python Game Scripting System* — is a small 2D/3D game engine for Linux
 (x86_64).  The engine itself is a C++ executable (`Project1`) with an embedded
 Python interpreter and a Vulkan renderer.  **Your game is Python**: you write
 `.py` files, drop them in `src/`, point the player at your script, and it runs.
